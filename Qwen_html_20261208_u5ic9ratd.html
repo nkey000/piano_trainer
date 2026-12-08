@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Фортепианный тренажёр — Casio MIDI</title>
+<script src="https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@2.3.1/build/opensheetmusicdisplay.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
+<style>
+:root{
+  --bg-color:#E5E7EB; --sheet-color:#FFFFFF; --note-color:#111111; --accent-color:#3B82F6;
+  --panel-bg:#F3F4F6; --text:#111111; --border:#CBD5E1; --btn-bg:#FFFFFF; --muted:#6B7280;
+  --key-width:24px;
+}
+body[data-theme="vintage"]{
+  --bg-color:#5C3E22; --sheet-color:#F4ECD8; --note-color:#2C1E16; --accent-color:#8B6F47;
+  --panel-bg:#E8DCC0; --text:#2C1E16; --border:#8B6F47; --btn-bg:#F4ECD8; --muted:#6B5A45;
+}
+body[data-theme="classic"]{
+  --bg-color:#E5E7EB; --sheet-color:#FFFFFF; --note-color:#111111; --accent-color:#3B82F6;
+  --panel-bg:#F3F4F6; --text:#111111; --border:#CBD5E1; --btn-bg:#FFFFFF; --muted:#6B7280;
+}
+body[data-theme="night"]{
+  --bg-color:#18181B; --sheet-color:#D4D4D8; --note-color:#1F2937; --accent-color:#10B981;
+  --panel-bg:#27272A; --text:#E4E4E7; --border:#3F3F46; --btn-bg:#3F3F46; --muted:#A1A1AA;
+}
+*{box-sizing:border-box;}
+html,body{height:100%;margin:0;}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px;color:var(--text);
+  display:flex;flex-direction:column;overflow:hidden;background:var(--panel-bg);
+}
+button,select,input{font-family:inherit;font-size:13px;color:var(--text);}
+button{
+  height:30px;padding:0 9px;border:1px solid var(--border);background:var(--btn-bg);
+  border-radius:4px;cursor:pointer;white-space:nowrap;
+}
+button:hover{border-color:var(--accent-color);}
+button:disabled{opacity:.45;cursor:default;}
+button.primary{background:var(--accent-color);color:#fff;border-color:var(--accent-color);}
+button.seg.active{background:var(--accent-color);color:#fff;border-color:var(--accent-color);}
+select{height:30px;border:1px solid var(--border);background:var(--btn-bg);border-radius:4px;padding:0 4px;}
+input[type=range]{height:22px;accent-color:var(--accent-color);cursor:pointer;}
+input[type=checkbox]{accent-color:var(--accent-color);width:14px;height:14px;cursor:pointer;}
+.lbl{font-size:11px;color:var(--muted);}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+
+/* Header */
+header{
+  height:48px;min-height:48px;display:flex;align-items:center;gap:6px;padding:0 8px;
+  background:var(--panel-bg);border-bottom:1px solid var(--border);
+}
+header .title{font-weight:600;font-size:14px;margin-right:4px;}
+.dot{width:10px;height:10px;border-radius:50%;background:#9CA3AF;display:inline-block;flex:none;}
+.dot.on{background:#22C55E;}
+#midiName{font-size:11px;color:var(--muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.spacer{flex:1;}
+
+/* Main */
+main{flex:1;display:flex;min-height:0;}
+aside{
+  width:240px;min-width:240px;background:var(--panel-bg);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;min-height:0;
+}
+aside h2{font-size:12px;margin:0;padding:8px;border-bottom:1px solid var(--border);color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+#libList{flex:1;overflow-y:auto;padding:4px;}
+.lib-item{
+  display:flex;align-items:center;gap:4px;height:30px;padding:0 4px 0 8px;border-radius:4px;
+  cursor:pointer;border:1px solid transparent;
+}
+.lib-item:hover{background:var(--btn-bg);}
+.lib-item.active{background:var(--accent-color);color:#fff;}
+.lib-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;}
+.lib-del{
+  height:22px;width:22px;padding:0;border:none;background:transparent;color:inherit;
+  font-size:16px;line-height:1;border-radius:4px;flex:none;
+}
+.lib-del:hover{background:rgba(0,0,0,.15);}
+
+.content{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;}
+.controls{background:var(--panel-bg);border-bottom:1px solid var(--border);padding:6px 8px;display:flex;flex-direction:column;gap:6px;}
+.controls .grp{display:flex;align-items:center;gap:4px;}
+#progress{flex:1;min-width:120px;}
+#measureLabel{font-size:11px;color:var(--muted);min-width:80px;text-align:right;}
+.val{font-size:11px;color:var(--muted);min-width:42px;display:inline-block;}
+#transposeVal{min-width:26px;text-align:center;font-weight:600;color:var(--text);}
+
+/* Sheet */
+#sheetWrap{flex:1;overflow:auto;padding:14px;background:var(--bg-color);min-height:0;}
+body[data-theme="vintage"] #sheetWrap{
+  background:
+    radial-gradient(ellipse at 22% 28%,rgba(150,100,55,.28),transparent 58%),
+    radial-gradient(ellipse at 78% 72%,rgba(80,50,22,.34),transparent 55%),
+    repeating-linear-gradient(90deg,rgba(50,30,12,.14) 0 2px,transparent 2px 8px),
+    linear-gradient(135deg,#6B4A2B,#4A3018 52%,#5C3E22);
+}
+#sheetContainer{
+  background:var(--sheet-color);max-width:920px;margin:0 auto;padding:10px 6px;
+  box-shadow:0 3px 16px rgba(0,0,0,.35);border-radius:2px;
+}
+#sheetContainer svg{display:block;}
+#sheetContainer text.note-label{pointer-events:none;}
+
+/* Keyboard */
+.kb-panel{background:var(--panel-bg);border-top:1px solid var(--border);padding:6px 8px;display:flex;flex-direction:column;gap:5px;}
+.kb-head{display:flex;align-items:center;gap:6px;}
+.kb-head .hint{font-size:11px;color:var(--muted);}
+#zoomOut,#zoomIn{width:30px;padding:0;}
+#keyboardScroll{overflow-x:auto;overflow-y:hidden;}
+#keyboard{position:relative;height:112px;}
+.key{position:absolute;top:0;cursor:pointer;user-select:none;}
+.key.white{
+  height:100%;background:#FAFAFA;border:1px solid #8A8A8A;border-radius:0 0 3px 3px;z-index:1;
+}
+.key.black{
+  height:62%;background:#1C1C1C;border:1px solid #000;border-radius:0 0 2px 2px;z-index:2;
+}
+.key.white.pressed{background:#D8D8D8;}
+.key.black.pressed{background:#444;}
+.key.white.target{background:#3B82F6;border-color:#1D4ED8;}
+.key.black.target{background:#2563EB;}
+.key.white.ok,.key.black.ok{background:#22C55E !important;border-color:#15803D;}
+.key.white.bad,.key.black.bad{background:#EF4444 !important;border-color:#B91C1C;}
+
+/* Toast */
+#toast{
+  position:fixed;right:14px;bottom:150px;max-width:320px;background:#1F2937;color:#F9FAFB;
+  padding:9px 13px;border-radius:6px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.4);
+  opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none;z-index:50;
+}
+#toast.show{opacity:1;transform:translateY(0);}
+</style>
+</head>
+<body data-theme="vintage">
+
+<header>
+  <span class="title">🎹 Тренажёр</span>
+  <button id="midiBtn" class="primary">Подключить MIDI (Casio)</button>
+  <span id="midiDot" class="dot"></span>
+  <span id="midiName">не подключено</span>
+  <span class="spacer"></span>
+  <button id="addBtn">+ Добавить ноты</button>
+  <button id="exportBtn">Сохранить базу (.json)</button>
+  <button id="importBtn">Загрузить базу (.json)</button>
+  <select id="themeSelect" title="Тема оформления">
+    <option value="vintage">Винтаж</option>
+    <option value="classic">Классика</option>
+    <option value="night">Ночная</option>
+  </select>
+  <input type="file" id="addInput" accept=".musicxml,.xml" hidden>
+  <input type="file" id="importInput" accept=".json" hidden>
+</header>
+
+<main>
+  <aside>
+    <h2>Моя библиотека</h2>
+    <div id="libList"></div>
+  </aside>
+
+  <div class="content">
+    <div class="controls">
+      <div class="row">
+        <div class="grp">
+          <button id="playBtn" class="primary">▶ Прослушать</button>
+          <button id="pauseBtn">⏸ Пауза</button>
+          <button id="stopBtn">⏹ В начало</button>
+        </div>
+        <input type="range" id="progress" min="0" max="100" value="0" step="0.1">
+        <span id="measureLabel">Такт 1 / 1</span>
+      </div>
+      <div class="row">
+        <span class="lbl">Руки:</span>
+        <div class="grp">
+          <button id="handRight" class="seg">Правая</button>
+          <button id="handLeft" class="seg">Левая</button>
+          <button id="handBoth" class="seg active">Обе</button>
+        </div>
+        <span class="lbl">Режим:</span>
+        <div class="grp">
+          <button id="modeWait" class="seg active">Ожидание</button>
+          <button id="modeTempo" class="seg">В темпе</button>
+          <button id="trainToggle" disabled>▶ Тренировка</button>
+        </div>
+        <label class="grp"><input type="checkbox" id="strictChk" disabled><span class="lbl">Без пауз (метроном)</span></label>
+        <span class="lbl">Задержка:</span>
+        <input type="range" id="latencySlider" min="0" max="200" value="30" style="width:90px" disabled>
+        <span class="val" id="latencyVal">30 мс</span>
+      </div>
+      <div class="row">
+        <span class="lbl">Темп:</span>
+        <input type="range" id="tempoSlider" min="30" max="120" value="100" style="width:110px">
+        <span class="val" id="tempoVal">100%</span>
+        <span class="lbl">Транспонирование:</span>
+        <div class="grp">
+          <button id="transMinus">-1 полутон</button>
+          <span id="transposeVal">0</span>
+          <button id="transPlus">+1 полутон</button>
+          <button id="minSharpsBtn" title="Подобрать сдвиг с минимумом чёрных клавиш">Минимум диезов</button>
+        </div>
+        <span class="lbl">Тембр:</span>
+        <select id="timbreSelect">
+          <option value="piano">Пианино</option>
+          <option value="epiano">Электропианино</option>
+          <option value="guitar">Акустическая гитара</option>
+          <option value="synth">Синтезатор</option>
+        </select>
+        <span class="lbl">Подписи нот:</span>
+        <select id="labelsSelect">
+          <option value="off">Выключены</option>
+          <option value="en">Английские</option>
+          <option value="ru">Русские</option>
+        </select>
+        <label class="grp"><input type="checkbox" id="singleChk"><span class="lbl">В одну строку</span></label>
+      </div>
+    </div>
+
+    <div id="sheetWrap">
+      <div id="sheetContainer"></div>
+    </div>
+
+    <div class="kb-panel">
+      <div class="kb-head">
+        <span class="hint">Клавиатура 88 клавиш (A0–C8). Синие — ожидаемые ноты, зелёные — верно, красные — ошибка.</span>
+        <span class="spacer"></span>
+        <span class="lbl">Масштаб:</span>
+        <button id="zoomOut">-</button>
+        <span class="val" id="zoomLabel">100%</span>
+        <button id="zoomIn">+</button>
+      </div>
+      <div id="keyboardScroll"><div id="keyboard"></div></div>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+/* ===== Встроенные мелодии (валидный MusicXML 3.1, partwise, 2 партии) ===== */
+const XML_ELOCHKA = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="3.1"><work><work-title>В лесу родилась ёлочка</work-title></work><identification><creator type="composer">Л. Бекман</creator></identification><part-list><score-part id="P1"><part-name>Правая рука</part-name></score-part><score-part id="P2"><part-name>Левая рука</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>100</per-minute></metronome></direction-type><sound tempo="100"/></direction><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="2"><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><type>half</type></note><note><rest/><duration>2</duration><type>quarter</type></note></measure><measure number="3"><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>G</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="4"><note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>half</type></note><note><rest/><duration>4</duration><type>half</type></note></measure><measure number="5"><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="6"><note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><rest/><duration>4</duration><type>half</type></note></measure><measure number="7"><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><rest/><duration>2</duration><type>quarter</type></note></measure><measure number="8"><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>whole</type></note></measure><measure number="9"><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="10"><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><type>half</type></note><note><rest/><duration>2</duration><type>quarter</type></note></measure><measure number="11"><note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>G</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="12"><note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>half</type></note><note><rest/><duration>4</duration><type>half</type></note></measure><measure number="13"><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="14"><note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><rest/><duration>4</duration><type>half</type></note></measure><measure number="15"><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>quarter</type></note><note><rest/><duration>2</duration><type>quarter</type></note></measure><measure number="16"><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>whole</type></note></measure></part><part id="P2"><measure number="1"><attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="2"><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="3"><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>B</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>D</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="4"><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>B</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>D</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>B</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>D</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="5"><note><pitch><step>F</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>A</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="6"><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="7"><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>B</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>D</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="8"><note><pitch><step>C</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>E</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note></measure><measure number="9"><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="10"><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="11"><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>B</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>D</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="12"><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>B</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>D</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>B</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>D</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="13"><note><pitch><step>F</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>A</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="14"><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="15"><note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>E</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><pitch><step>B</step><octave>2</octave></pitch><duration>2</duration><type>quarter</type></note><note><chord/><pitch><step>D</step><octave>3</octave></pitch><duration>2</duration><type>quarter</type></note></measure><measure number="16"><note><pitch><step>C</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>E</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note></measure></part></score-partwise>`;
+
+const XML_GAMMA = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="3.1"><work><work-title>Гамма До мажор + аккорды</work-title></work><identification><creator type="composer">Учебное пособие</creator></identification><part-list><score-part id="P1"><part-name>Правая рука</part-name></score-part><score-part id="P2"><part-name>Левая рука</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>100</per-minute></metronome></direction-type><sound tempo="100"/></direction><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note></measure><measure number="2"><note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note></measure><measure number="3"><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note></measure><measure number="4"><note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>A</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>eighth</type></note></measure></part><part id="P2"><measure number="1"><attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef></attributes><note><pitch><step>C</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>E</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note></measure><measure number="2"><note><pitch><step>F</step><octave>2</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>A</step><octave>2</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>C</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note></measure><measure number="3"><note><pitch><step>G</step><octave>2</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>B</step><octave>2</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>D</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note></measure><measure number="4"><note><pitch><step>C</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>E</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note><note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>8</duration><type>whole</type></note></measure></part></score-partwise>`;
+
+/* ===== Константы ===== */
+const TIMBRES = {
+  piano:  {oscillator:{type:"triangle"}, envelope:{attack:0.005,decay:0.3,sustain:0.2,release:1.2}},
+  epiano: {oscillator:{type:"square"},   envelope:{attack:0.01, decay:0.2,sustain:0.4,release:0.8}},
+  guitar: {oscillator:{type:"triangle"}, envelope:{attack:0.002,decay:0.4,sustain:0.1,release:0.6}},
+  synth:  {oscillator:{type:"sawtooth"}, envelope:{attack:0.05, decay:0.1,sustain:0.7,release:0.5}}
+};
+const EN_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const RU_NAMES = ["До","До#","Ре","Ре#","Ми","Фа","Фа#","Соль","Соль#","Ля","Ля#","Си"];
+const BLACK_PC = [1,3,6,8,10];
+const LS_KEY = "pianoTrainerLibrary";
+
+/* ===== Состояние ===== */
+const state = {
+  hand:"both", mode:"wait", strict:false, latency:30, tempo:100, shift:0,
+  labels:"off", keyScale:100, stepIndex:0, currentId:null, currentXml:null,
+  trainingActive:false, stepSatisfied:false, waitingForNotes:false, advancing:false, tempoTimer:null
+};
+let osmd=null, synth=null, midiAccess=null;
+let steps=[], baseMidis=[], measureFirstStep={}, staffOrder=[];
+const pressed=new Map();
+const play={on:false,timer:null};
+const keyMap={}; const blackKeys=[], whiteKeys=[]; let whiteCount=0; let virtualMidi=null;
+let library=[]; let toastTimer=null, resizeTimer=null;
+
+/* ===== DOM ===== */
+const $=id=>document.getElementById(id);
+const sheetWrap=$("sheetWrap"), sheetContainer=$("sheetContainer");
+const libList=$("libList"), progress=$("progress"), measureLabel=$("measureLabel");
+const toastEl=$("toast");
+
+/* ===== Утилиты ===== */
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function cssVar(n){ return getComputedStyle(document.body).getPropertyValue(n).trim(); }
+function toast(msg){
+  toastEl.textContent=msg; toastEl.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>toastEl.classList.remove("show"),3500);
+}
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+
+/* ===== Библиотека / localStorage ===== */
+function loadLibrary(){
+  try{ const raw=localStorage.getItem(LS_KEY); if(raw) library=JSON.parse(raw); }catch(e){ library=[]; }
+  if(!Array.isArray(library)||library.length===0){
+    library=[
+      {id:uid(),name:"В лесу родилась ёлочка",xml:XML_ELOCHKA},
+      {id:uid(),name:"Гамма До мажор + аккорды",xml:XML_GAMMA}
+    ];
+    saveLibrary();
+  }
+  renderLibrary();
+}
+function saveLibrary(){
+  try{ localStorage.setItem(LS_KEY,JSON.stringify(library)); }
+  catch(e){ toast("Не удалось сохранить библиотеку (localStorage недоступен)."); }
+}
+function renderLibrary(){
+  libList.innerHTML="";
+  library.forEach(item=>{
+    const li=document.createElement("div");
+    li.className="lib-item"+(item.id===state.currentId?" active":"");
+    const span=document.createElement("span");
+    span.className="lib-name"; span.textContent=item.name; span.title=item.name;
+    const del=document.createElement("button");
+    del.className="lib-del"; del.textContent="×"; del.title="Удалить";
+    del.onclick=e=>{ e.stopPropagation(); deleteItem(item.id); };
+    li.appendChild(span); li.appendChild(del);
+    li.onclick=()=>loadPiece(item);
+    libList.appendChild(li);
+  });
+}
+async function loadPiece(item){
+  state.currentId=item.id; state.currentXml=item.xml; state.shift=0;
+  updateTransposeUI(); renderLibrary();
+  await renderSheet({reload:true,preserve:false});
+}
+function deleteItem(id){
+  library=library.filter(i=>i.id!==id); saveLibrary(); renderLibrary();
+  if(state.currentId===id){
+    if(library.length) loadPiece(library[0]);
+    else { state.currentId=null; state.currentXml=null; steps=[]; }
+  }
+}
+function validXml(text){
+  try{
+    const doc=new DOMParser().parseFromString(text,"application/xml");
+    if(doc.querySelector("parsererror")) return false;
+    return !!doc.querySelector("score-partwise");
+  }catch(e){ return false; }
+}
+function exportLibrary(){
+  const data=library.map(({id,name,xml})=>({id,name,xml}));
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download="library.json"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+/* ===== OSMD: рендер, шаги, курсор ===== */
+async function renderSheet({reload=true,preserve=true}={}){
+  if(!state.currentXml||!osmd) return;
+  const idx=preserve?state.stepIndex:0;
+  const wasPlaying=play.on, wasTraining=state.trainingActive&&state.mode==="tempo";
+  stopPlayback(); clearTimeout(state.tempoTimer); state.trainingActive=false;
+  try{
+    if(reload){
+      osmd.setOptions({defaultColorMusic:cssVar("--note-color")});
+      await osmd.load(state.currentXml);
+    }
+    osmd.Sheet.Transpose=state.shift;
+    osmd.render();
+    buildSteps();
+    osmd.cursor.CursorOptions={type:1,color:cssVar("--accent-color"),alpha:0.7,follow:false};
+    osmd.cursor.show();
+    if(osmd.cursor.cursorElement) osmd.cursor.cursorElement.style.pointerEvents="none";
+    injectLabels();
+    seekToStep(Math.min(idx,steps.length));
+    if(state.mode==="wait") ensureNonEmptyWait();
+    if(wasPlaying) startPlayback();
+    if(wasTraining) startTempo();
+    updateMeasureLabel();
+  }catch(err){
+    toast("Ошибка загрузки нот: "+(err&&err.message?err.message:err));
+  }
+}
+function buildSteps(){
+  steps=[]; baseMidis=[]; measureFirstStep={}; staffOrder=[];
+  osmd.Sheet.Instruments.forEach(inst=>inst.Staves.forEach(s=>staffOrder.push(s)));
+  osmd.cursor.reset();
+  const it=osmd.cursor.Iterator.clone();
+  let guard=0;
+  while(!it.EndReached && guard++<30000){
+    const ves=(typeof it.CurrentVisibleVoiceEntries==="function"?it.CurrentVisibleVoiceEntries():it.CurrentVoiceEntries)||[];
+    const notes=[];
+    for(const ve of ves){
+      for(const n of ve.Notes){
+        if(n.isRest()||n.IsGraceNote) continue;
+        const p=n.TransposedPitch||n.Pitch;
+        if(!p) continue;
+        notes.push({midi:p.getHalfTone()+12, staff:staffOrder.indexOf(n.ParentStaff), len:n.Length.RealValue});
+        baseMidis.push(n.Pitch.getHalfTone()+12);
+      }
+    }
+    steps.push({time:it.currentTimeStamp.RealValue, measure:it.CurrentMeasureIndex, notes});
+    if(typeof it.moveToNextVisibleVoiceEntry==="function") it.moveToNextVisibleVoiceEntry(false);
+    else it.moveToNext();
+  }
+  steps.forEach((s,i)=>{ if(measureFirstStep[s.measure]===undefined) measureFirstStep[s.measure]=i; });
+}
+function seekToStep(idx){
+  idx=clamp(idx,0,steps.length);
+  osmd.cursor.reset();
+  for(let i=0;i<idx;i++) osmd.cursor.next();
+  state.stepIndex=idx;
+  pressed.clear(); state.stepSatisfied=false; state.waitingForNotes=false; state.advancing=false;
+  refreshHighlights(); updateProgress(); scrollCursorIntoView();
+}
+function seekWithResume(idx){
+  const wp=play.on, wt=state.trainingActive&&state.mode==="tempo";
+  stopPlayback(); clearTimeout(state.tempoTimer); state.trainingActive=false;
+  seekToStep(idx);
+  if(state.mode==="wait") ensureNonEmptyWait();
+  if(wp) startPlayback();
+  if(wt) startTempo();
+}
+function ensureNonEmptyWait(){
+  while(state.stepIndex<steps.length && currentRequired().size===0){
+    state.stepIndex++; osmd.cursor.next();
+  }
+  refreshHighlights(); updateProgress(); scrollCursorIntoView();
+}
+function currentRequired(){
+  if(state.stepIndex>=steps.length) return new Set();
+  return new Set(steps[state.stepIndex].notes.filter(handFilter).map(n=>n.midi));
+}
+function handFilter(n){
+  if(state.hand==="both") return true;
+  if(state.hand==="right") return n.staff===0;
+  return n.staff>=1;
+}
+function refreshHighlights(){
+  document.querySelectorAll("#keyboard .key.target").forEach(k=>k.classList.remove("target"));
+  for(const m of currentRequired()){ const k=keyByMidi(m); if(k) k.classList.add("target"); }
+}
+function updateProgress(){
+  progress.value=steps.length?(state.stepIndex/steps.length*100):0;
+  updateMeasureLabel();
+}
+function updateMeasureLabel(){
+  const total=(osmd&&osmd.Sheet&&osmd.Sheet.SourceMeasures)?osmd.Sheet.SourceMeasures.length:0;
+  const cur=state.stepIndex<steps.length?steps[state.stepIndex].measure+1:total;
+  measureLabel.textContent="Такт "+cur+" / "+total;
+}
+function scrollCursorIntoView(){
+  const el=osmd.cursor.cursorElement; if(!el) return;
+  const r=el.getBoundingClientRect(), w=sheetWrap.getBoundingClientRect();
+  if(r.left<w.left+40) sheetWrap.scrollLeft-=(w.left+40-r.left);
+  else if(r.right>w.right-40) sheetWrap.scrollLeft+=(r.right-(w.right-40));
+  if(r.top<w.top+40) sheetWrap.scrollTop-=(w.top+40-r.top);
+  else if(r.bottom>w.bottom-40) sheetWrap.scrollTop+=(r.bottom-(w.bottom-40));
+}
+
+/* ===== Подписи нот (EN/RU, кастомная инжекция SVG) ===== */
+function injectLabels(){
+  sheetContainer.querySelectorAll("text.note-label").forEach(t=>t.remove());
+  if(state.labels==="off"||!osmd||!osmd.GraphicSheet) return;
+  const names=state.labels==="ru"?RU_NAMES:EN_NAMES;
+  const unit=(osmd.EngravingRules&&osmd.EngravingRules.UnitInPixels)||10;
+  const zoom=osmd.zoom||1;
+  const svgs=sheetContainer.querySelectorAll("svg");
+  const pages=osmd.GraphicSheet.MusicPages||[];
+  const color=cssVar("--note-color");
+  for(const row of osmd.GraphicSheet.MeasureList){
+    for(const gm of row){
+      for(const gse of gm.staffEntries){
+        for(const gve of gse.graphicalVoiceEntries){
+          for(const gn of gve.notes){
+            const n=gn.sourceNote;
+            if(!n||n.isRest()||!n.Pitch) continue;
+            const p=n.TransposedPitch||n.Pitch;
+            const midi=p.getHalfTone()+12;
+            const name=names[((midi%12)+12)%12];
+            let pi=pages.indexOf(gn.ParentMusicPage); if(pi<0) pi=0;
+            const svg=svgs[pi]; if(!svg) continue;
+            const abs=gn.PositionAndShape.AbsolutePosition, size=gn.PositionAndShape.Size;
+            const x=(abs.x+size.width/2)*unit*zoom;
+            const y=(abs.y+size.height+0.6)*unit*zoom;
+            const t=document.createElementNS("http://www.w3.org/2000/svg","text");
+            t.setAttribute("x",x); t.setAttribute("y",y);
+            t.setAttribute("text-anchor","middle");
+            t.setAttribute("font-size",(9*zoom)+"px");
+            t.setAttribute("font-family","sans-serif");
+            t.setAttribute("fill",color);
+            t.setAttribute("class","note-label");
+            t.textContent=name;
+            svg.appendChild(t);
+          }
+        }
+      }
+    }
+  }
+}
+
+/* ===== Прослушивание (Tone.PolySynth) ===== */
+async function startPlayback(){
+  try{ await Tone.start(); }catch(e){}
+  if(state.stepIndex>=steps.length) seekToStep(0);
+  play.on=true; updatePlayBtn(); schedulePlayStep();
+}
+function schedulePlayStep(){
+  if(!play.on) return;
+  if(state.stepIndex>=steps.length){ stopPlayback(); return; }
+  const s=steps[state.stepIndex];
+  const dur=stepDurationMs(state.stepIndex);
+  const notes=s.notes.filter(handFilter);
+  if(notes.length){
+    const freqs=notes.map(n=>Tone.Frequency(n.midi,"midi").toFrequency());
+    synth.triggerAttackRelease(freqs,Math.max(0.1,dur/1000*0.9));
+  }
+  play.timer=setTimeout(()=>{
+    state.stepIndex++; osmd.cursor.next();
+    updateProgress(); scrollCursorIntoView(); refreshHighlights();
+    schedulePlayStep();
+  },dur);
+}
+function stopPlayback(){ play.on=false; clearTimeout(play.timer); updatePlayBtn(); }
+function stepDurationMs(i){
+  const s=steps[i], nx=steps[i+1];
+  let whole=nx?(nx.time-s.time):(s.notes.length?Math.max(...s.notes.map(n=>n.len)):0.25);
+  if(whole<=0) whole=0.25;
+  const bpm=(osmd.Sheet.DefaultStartTempoInBpm||100);
+  return whole*4*60000/bpm/(state.tempo/100);
+}
+function updatePlayBtn(){ $("playBtn").textContent=play.on?"▶ Играет…":"▶ Прослушать"; }
+
+/* ===== Тренировка ===== */
+function startTempo(){
+  if(state.stepIndex>=steps.length) seekToStep(0);
+  state.trainingActive=true; state.waitingForNotes=false; pressed.clear();
+  updateTrainBtn(); scheduleTempoStep();
+}
+function scheduleTempoStep(){
+  clearTimeout(state.tempoTimer);
+  if(!state.trainingActive) return;
+  if(state.stepIndex>=steps.length){ state.trainingActive=false; updateTrainBtn(); return; }
+  state.stepSatisfied=currentRequired().size===0;
+  const dur=stepDurationMs(state.stepIndex)+(state.strict?state.latency:0);
+  state.tempoTimer=setTimeout(onTempoBeat,dur);
+}
+function onTempoBeat(){
+  if(!state.trainingActive) return;
+  if(state.stepSatisfied){ advanceStep(); }
+  else if(state.strict){
+    const missed=[...currentRequired()].filter(m=>!pressed.has(m));
+    flashKeys(missed,"bad",300); flashSheetRed();
+    advanceStep();
+  } else { state.waitingForNotes=true; }
+}
+function advanceStep(){
+  pressed.clear();
+  state.stepIndex++; osmd.cursor.next();
+  if(state.mode==="wait"){
+    while(state.stepIndex<steps.length && currentRequired().size===0){ state.stepIndex++; osmd.cursor.next(); }
+  }
+  state.stepSatisfied=false; state.advancing=false; state.waitingForNotes=false;
+  updateProgress(); scrollCursorIntoView(); refreshHighlights();
+  if(state.stepIndex>=steps.length){ state.trainingActive=false; updateTrainBtn(); return; }
+  if(state.mode==="tempo"&&state.trainingActive) scheduleTempoStep();
+}
+function engineNoteOn(midi){
+  const k=keyByMidi(midi); if(k) k.classList.add("pressed");
+  if(play.on||state.advancing||state.stepIndex>=steps.length) return;
+  const req=currentRequired();
+  if(req.size===0) return;
+  if(req.has(midi)){ pressed.set(midi,performance.now()); checkComplete(); }
+  else flashKey(midi,"bad",300);
+}
+function engineNoteOff(midi){ const k=keyByMidi(midi); if(k) k.classList.remove("pressed"); }
+function checkComplete(){
+  const req=currentRequired(); if(req.size===0) return;
+  const now=performance.now();
+  for(const m of req) if(!pressed.has(m)) return;
+  if(state.hand==="both"&&req.size>1){
+    const ts=[...req].map(m=>pressed.get(m));
+    if(Math.max(...ts)-Math.min(...ts)>150){
+      for(const m of req) if(now-pressed.get(m)>150) pressed.delete(m);
+      return;
+    }
+  }
+  flashKeys([...req],"ok",200);
+  if(state.mode==="wait"){ state.advancing=true; setTimeout(advanceStep,200); }
+  else { state.stepSatisfied=true; if(state.waitingForNotes){ state.waitingForNotes=false; advanceStep(); } }
+}
+function flashKey(midi,cls,ms){ const k=keyByMidi(midi); if(!k)return; k.classList.add(cls); setTimeout(()=>k.classList.remove(cls),ms); }
+function flashKeys(list,cls,ms){ list.forEach(m=>flashKey(m,cls,ms)); }
+function flashSheetRed(){
+  try{
+    const gns=osmd.cursor.GNotesUnderCursor();
+    const color=cssVar("--note-color");
+    const opts={applyToStem:true,applyToBeams:true,applyToNoteheads:true,applyToFlag:true};
+    gns.forEach(gn=>{ if(gn&&typeof gn.setColor==="function"&&!gn.sourceNote.isRest()) gn.setColor("#EF4444",opts); });
+    setTimeout(()=>gns.forEach(gn=>{ if(gn&&typeof gn.setColor==="function") gn.setColor(color,opts); }),300);
+  }catch(e){}
+}
+function setMode(m){
+  state.mode=m;
+  clearTimeout(state.tempoTimer); state.trainingActive=false;
+  $("modeWait").classList.toggle("active",m==="wait");
+  $("modeTempo").classList.toggle("active",m==="tempo");
+  $("trainToggle").disabled=(m==="wait");
+  $("strictChk").disabled=(m==="wait");
+  $("latencySlider").disabled=(m==="wait");
+  if(m==="wait") ensureNonEmptyWait(); else startTempo();
+  updateTrainBtn();
+}
+function updateTrainBtn(){ $("trainToggle").textContent=state.trainingActive?"⏸ Тренировка":"▶ Тренировка"; }
+function setHand(h){
+  state.hand=h;
+  $("handRight").classList.toggle("active",h==="right");
+  $("handLeft").classList.toggle("active",h==="left");
+  $("handBoth").classList.toggle("active",h==="both");
+  pressed.clear(); state.stepSatisfied=false;
+  refreshHighlights();
+  if(state.mode==="wait") ensureNonEmptyWait();
+  else if(state.trainingActive) scheduleTempoStep();
+}
+
+/* ===== Транспонирование ===== */
+function updateTransposeUI(){ $("transposeVal").textContent=(state.shift>0?"+":"")+state.shift; }
+function doTranspose(delta){
+  state.shift=clamp(state.shift+delta,-12,12);
+  updateTransposeUI(); renderSheet({reload:false,preserve:true});
+}
+function minSharps(){
+  let best=0,bc=Infinity;
+  for(let s=-6;s<=5;s++){
+    let c=0;
+    for(const m of baseMidis) if(BLACK_PC.includes(((m+s)%12+12)%12)) c++;
+    if(c<bc||(c===bc&&Math.abs(s)<Math.abs(best))){ bc=c; best=s; }
+  }
+  state.shift=best; updateTransposeUI(); renderSheet({reload:false,preserve:true});
+  toast("Сдвиг "+(best>0?"+":"")+best+": минимум чёрных клавиш ("+bc+")");
+}
+
+/* ===== Web MIDI ===== */
+async function connectMIDI(){
+  if(!navigator.requestMIDIAccess){
+    toast("Ваш браузер не поддерживает Web MIDI API. Используйте Chrome или Edge.");
+    return;
+  }
+  try{
+    midiAccess=await navigator.requestMIDIAccess({sysex:false});
+    bindMIDI();
+    midiAccess.onstatechange=()=>{ bindMIDI(); updateMidiStatus(); };
+    updateMidiStatus();
+  }catch(err){
+    toast("Доступ к MIDI запрещён. Разрешите доступ и повторите.");
+  }
+}
+function bindMIDI(){ for(const inp of midiAccess.inputs.values()) inp.onmidimessage=onMidiMessage; }
+function onMidiMessage(e){
+  const d=e.data, cmd=d[0]&0xf0;
+  if(cmd===0x90&&d[2]>0) engineNoteOn(d[1]);
+  else if(cmd===0x80||(cmd===0x90&&d[2]===0)) engineNoteOff(d[1]);
+}
+function updateMidiStatus(){
+  const inputs=midiAccess?[...midiAccess.inputs.values()]:[];
+  const connected=inputs.filter(i=>i.state==="connected");
+  if(connected.length){
+    const casio=connected.find(i=>/casio/i.test(i.name||""))||connected[0];
+    $("midiDot").className="dot on";
+    $("midiName").textContent=casio.name||"MIDI-устройство";
+  } else {
+    $("midiDot").className="dot";
+    $("midiName").textContent="не подключено";
+  }
+}
+
+/* ===== Клавиатура ===== */
+function buildKeyboard(){
+  const kb=$("keyboard");
+  for(let m=21;m<=108;m++){
+    const black=BLACK_PC.includes(m%12);
+    const el=document.createElement("div");
+    el.className="key "+(black?"black":"white");
+    el.dataset.midi=m; keyMap[m]=el;
+    if(black){ el.dataset.wc=whiteCount; blackKeys.push(el); }
+    else { el.dataset.wi=whiteCount; whiteKeys.push(el); whiteCount++; }
+    kb.appendChild(el);
+  }
+  layoutKeyboard();
+}
+function layoutKeyboard(){
+  const kw=24*state.keyScale/100;
+  const kb=$("keyboard");
+  kb.style.width=(whiteCount*kw)+"px";
+  kb.style.setProperty("--key-width",kw+"px");
+  whiteKeys.forEach(k=>{ k.style.left=(+k.dataset.wi*kw)+"px"; k.style.width=kw+"px"; });
+  const bw=kw*0.62;
+  blackKeys.forEach(k=>{ k.style.left=(+k.dataset.wc*kw-bw/2)+"px"; k.style.width=bw+"px"; });
+}
+function keyByMidi(m){ return keyMap[m]; }
+function centerC4(){
+  const kw=24*state.keyScale/100, k=keyMap[60], sc=$("keyboardScroll");
+  sc.scrollLeft=(+k.dataset.wi*kw)-sc.clientWidth/2+kw/2;
+}
+function zoomKeys(d){
+  const old=24*state.keyScale/100;
+  state.keyScale=clamp(state.keyScale+d,60,120);
+  layoutKeyboard();
+  const nw=24*state.keyScale/100, sc=$("keyboardScroll");
+  sc.scrollLeft=sc.scrollLeft*nw/old;
+  $("zoomLabel").textContent=state.keyScale+"%";
+}
+
+/* ===== События ===== */
+function wireEvents(){
+  $("midiBtn").onclick=connectMIDI;
+  $("addBtn").onclick=()=>$("addInput").click();
+  $("exportBtn").onclick=exportLibrary;
+  $("importBtn").onclick=()=>$("importInput").click();
+  $("themeSelect").onchange=e=>{ document.body.dataset.theme=e.target.value; renderSheet({reload:true,preserve:true}); };
+
+  $("addInput").onchange=async e=>{
+    const f=e.target.files[0]; if(!f) return;
+    const text=await f.text();
+    if(!validXml(text)){ toast("Файл не является корректным MusicXML (partwise)."); e.target.value=""; return; }
+    const item={id:uid(),name:f.name.replace(/\.(musicxml|xml)$/i,""),xml:text};
+    library.push(item); saveLibrary(); renderLibrary();
+    await loadPiece(item);
+    e.target.value="";
+  };
+  $("importInput").onchange=async e=>{
+    const f=e.target.files[0]; if(!f) return;
+    try{
+      const data=JSON.parse(await f.text());
+      if(!Array.isArray(data)||!data.every(d=>d&&typeof d.name==="string"&&typeof d.xml==="string")) throw new Error("bad");
+      library=data.map(d=>({id:d.id||uid(),name:d.name,xml:d.xml}));
+      saveLibrary(); renderLibrary();
+      if(library.length) await loadPiece(library[0]);
+      toast("Библиотека загружена: "+library.length+" произведений");
+    }catch(err){ toast("Некорректный файл библиотеки (.json)."); }
+    e.target.value="";
+  };
+
+  $("playBtn").onclick=startPlayback;
+  $("pauseBtn").onclick=stopPlayback;
+  $("stopBtn").onclick=()=>{
+    stopPlayback(); clearTimeout(state.tempoTimer); state.trainingActive=false; updateTrainBtn();
+    seekToStep(0); if(state.mode==="wait") ensureNonEmptyWait();
+  };
+  progress.oninput=()=>seekWithResume(Math.round(+progress.value/100*steps.length));
+
+  $("handRight").onclick=()=>setHand("right");
+  $("handLeft").onclick=()=>setHand("left");
+  $("handBoth").onclick=()=>setHand("both");
+  $("modeWait").onclick=()=>setMode("wait");
+  $("modeTempo").onclick=()=>setMode("tempo");
+  $("trainToggle").onclick=()=>{
+    if(state.trainingActive){ clearTimeout(state.tempoTimer); state.trainingActive=false; }
+    else startTempo();
+    updateTrainBtn();
+  };
+  $("strictChk").onchange=e=>state.strict=e.target.checked;
+  $("latencySlider").oninput=e=>{ state.latency=+e.target.value; $("latencyVal").textContent=state.latency+" мс"; };
+  $("tempoSlider").oninput=e=>{ state.tempo=+e.target.value; $("tempoVal").textContent=state.tempo+"%"; };
+
+  $("transMinus").onclick=()=>doTranspose(-1);
+  $("transPlus").onclick=()=>doTranspose(1);
+  $("minSharpsBtn").onclick=minSharps;
+  $("timbreSelect").onchange=e=>synth.set(TIMBRES[e.target.value]);
+  $("labelsSelect").onchange=e=>{ state.labels=e.target.value; injectLabels(); };
+  $("singleChk").onchange=e=>{ osmd.setOptions({renderSingleHorizontalStaffline:e.target.checked}); renderSheet({reload:true,preserve:true}); };
+
+  $("zoomOut").onclick=()=>zoomKeys(-10);
+  $("zoomIn").onclick=()=>zoomKeys(10);
+
+  const kb=$("keyboard");
+  kb.addEventListener("pointerdown",async e=>{
+    const k=e.target.closest(".key"); if(!k) return;
+    const m=+k.dataset.midi; virtualMidi=m;
+    try{ await Tone.start(); }catch(_){}
+    synth.triggerAttackRelease(Tone.Frequency(m,"midi").toFrequency(),"8n");
+    engineNoteOn(m);
+  });
+  document.addEventListener("pointerup",()=>{ if(virtualMidi!=null){ engineNoteOff(virtualMidi); virtualMidi=null; } });
+
+  sheetWrap.addEventListener("click",e=>{
+    if(!osmd||!osmd.GraphicSheet) return;
+    const ml=osmd.GraphicSheet.MeasureList; if(!ml||!ml.length) return;
+    const x=e.clientX,y=e.clientY;
+    let best=-1,bd=Infinity;
+    for(let mi=0;mi<ml.length;mi++){
+      for(const gm of ml[mi]){
+        const el=gm.getSVGGElement&&gm.getSVGGElement(); if(!el) continue;
+        const r=el.getBoundingClientRect();
+        if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom){ best=mi; bd=0; break; }
+        const cx=(r.left+r.right)/2, cy=(r.top+r.bottom)/2;
+        const d=(x-cx)*(x-cx)+(y-cy)*(y-cy);
+        if(d<bd){ bd=d; best=mi; }
+      }
+      if(bd===0) break;
+    }
+    if(best>=0) seekWithResume(measureFirstStep[best]!==undefined?measureFirstStep[best]:0);
+  });
+
+  window.addEventListener("resize",()=>{
+    clearTimeout(resizeTimer);
+    resizeTimer=setTimeout(()=>{ if(state.currentXml) renderSheet({reload:false,preserve:true}); },250);
+  });
+}
+
+/* ===== Инициализация ===== */
+async function init(){
+  if(typeof opensheetmusicdisplay==="undefined"){ toast("OSMD не загрузился с CDN. Проверьте интернет и обновите страницу."); return; }
+  if(typeof Tone==="undefined"){ toast("Tone.js не загрузился с CDN. Проверьте интернет и обновите страницу."); return; }
+  synth=new Tone.PolySynth(Tone.Synth,TIMBRES.piano).toDestination();
+  synth.volume.value=-8; synth.maxPolyphony=32;
+  osmd=new opensheetmusicdisplay.OpenSheetMusicDisplay(sheetContainer,{
+    backend:"svg", autoResize:false, drawingParameters:"compacttight", pageFormat:"Endless",
+    drawMeasureNumbers:true, measureNumberInterval:1, autoBeam:true,
+    renderSingleHorizontalStaffline:false, disableCursor:false
+  });
+  osmd.TransposeCalculator=new opensheetmusicdisplay.TransposeCalculator();
+  osmd.zoom=1;
+  buildKeyboard();
+  loadLibrary();
+  wireEvents();
+  centerC4();
+  await loadPiece(library[0]);
+  document.addEventListener("pointerdown",()=>{ Tone.start().catch(()=>{}); },{once:true});
+}
+init();
+</script>
+</body>
+</html>
